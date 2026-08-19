@@ -6,8 +6,7 @@ is how you catch "the changelog only mentioned pkg X, but the lockfile also
 pulled in three new transitive packages."
 
 Supports: package-lock.json (npm), yarn.lock, pnpm-lock.yaml, poetry.lock,
-Cargo.lock, Gemfile.lock, composer.lock. For go.sum, pass it directly — the
-format is simple enough that the generic line-based fallback handles it.
+uv.lock, Cargo.lock, Gemfile.lock, composer.lock, go.sum.
 
 Usage:
     python3 lockfile_diff.py --old old_package-lock.json --new new_package-lock.json
@@ -81,9 +80,10 @@ PATTERNS = {
     "yarn.lock": r'^"?([^@"\s]+)@[^\n]*:\s*\n(?:.*\n)*?\s*version\s+"?([\w.\-+]+)"?',
     "cargo.lock": r'name\s*=\s*"([^"]+)"\s*\nversion\s*=\s*"([^"]+)"',
     "poetry.lock": r'name\s*=\s*"([^"]+)"\s*\nversion\s*=\s*"([^"]+)"',
+    "uv.lock": r'name\s*=\s*"([^"]+)"\s*\nversion\s*=\s*"([^"]+)"',
     "gemfile.lock": r'^\s{4}([A-Za-z0-9_.\-]+)\s+\(([\d.]+[\w.\-]*)\)',
     "composer.lock": r'"name":\s*"([^"]+)"[^}]*?"version":\s*"([^"]+)"',
-    "go.sum": r'^(\S+)\s+v([\w.\-+]+)/go\.mod$',
+    "go.sum": r'^(\S+)\s+v([\w.\-+]+)(?:/go\.mod)?\s+h1:',
 }
 
 

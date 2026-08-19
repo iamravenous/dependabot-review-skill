@@ -18,7 +18,11 @@ Usage:
     python3 find_usages.py --package express --root . --label-tests
 
 Requires ripgrep (`rg`) if available for speed; falls back to a pure-Python
-walk + regex search if `rg` is not on PATH. Output is JSON on stdout:
+walk + regex search if `rg` is not on PATH. This is not just a speed tradeoff:
+the rg path does a raw substring/regex search of the package name anywhere in
+a file (a superset, including comments/strings), while the Python fallback is
+anchored to IMPORT_PATTERNS_TEMPLATE and can miss real imports the templates
+don't cover. Output is JSON on stdout:
   {
     "package": "...",
     "import_sites": [{"file": ..., "line": N, "text": "..."}, ...],
@@ -40,6 +44,7 @@ IGNORE_DIRS = {".git", "node_modules", "vendor", "dist", "build", ".venv", "venv
 
 IMPORT_PATTERNS_TEMPLATE = [
     r'require\(\s*["\']{pkg}["\']',              # Node require
+    r'require\s+["\']{pkg}["\']',                 # Ruby require (no parens)
     r'from\s+["\']{pkg}["\']',                    # ES import ... from 'pkg'
     r'import\s+["\']{pkg}["\']',                  # ES import 'pkg'
     r'from\s+{pymod}\s+import',                   # Python: from pkg import x
@@ -47,6 +52,7 @@ IMPORT_PATTERNS_TEMPLATE = [
     r'"{pkg}"',                                    # go.mod style import path fragment
     r'{pkg}::',                                    # Rust use pkg::x
     r'use\s+{pkg}',                                 # Rust/PHP use
+    r'using\s+{pkg}',                               # C#/.NET using
 ]
 
 
@@ -89,7 +95,8 @@ def search_with_python(root, patterns):
         if path.is_dir() or is_ignored(path.relative_to(root_path)):
             continue
         if path.suffix not in {".js", ".jsx", ".ts", ".tsx", ".py", ".go", ".rs",
-                                 ".rb", ".php", ".java", ".kt", ".gradle", "", ".mod"}:
+                                 ".rb", ".php", ".java", ".kt", ".gradle", ".cs", ".fs",
+                                 "", ".mod"}:
             continue
         try:
             text = path.read_text(errors="ignore")
