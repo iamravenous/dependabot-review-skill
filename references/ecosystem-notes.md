@@ -9,10 +9,11 @@ Read the section(s) relevant to what `scripts/detect_ecosystem.py` reports. Thes
 - **Install scripts**: `npm view <pkg>@<version> scripts` shows `preinstall`/`install`/`postinstall`. These are a well-known attack vector — always worth a glance on security-flagged updates.
 - **Semver quirks**: `^1.2.3` allows minor/patch bumps automatically for npm-installed (not Dependabot) upgrades; Dependabot PRs for ranges already satisfied by `^`/`~` sometimes only update the lockfile, not `package.json` — check which file actually changed to know if this is a "new range allowed a resolution change" vs "the declared range itself moved."
 - **0.x versions**: npm/semver convention treats `0.x` minor bumps as potentially breaking — treat `0.x.y → 0.(x+1).0` like a major bump.
+- **Bun**: Bun (`bun.lock`) is a faster alternative runtime+package-manager, but as of 2026 it's mostly adopted by teams already running the Bun runtime rather than a general pnpm/npm replacement — pnpm remains the default for new Node.js projects. Worth knowing the manifest name if it shows up, not worth building dedicated tooling around yet.
 
 ## pip / poetry / uv (Python)
 
-- **Manifests**: `requirements.txt` (often unpinned or loosely pinned), `pyproject.toml` + `poetry.lock` (Poetry), `pyproject.toml` + `uv.lock` (uv), `Pipfile`/`Pipfile.lock` (pipenv).
+- **Manifests**: `requirements.txt` (often unpinned or loosely pinned), `pyproject.toml` + `poetry.lock` (Poetry), `pyproject.toml` + `uv.lock` (uv), `Pipfile`/`Pipfile.lock` (pipenv). As of 2026, `uv` has become the dominant choice for new Python projects (replacing pip/poetry/pyenv in one tool), so `uv.lock` is the most likely lockfile in a modern repo — it's TOML-shaped identically to `poetry.lock` (`[[package]]` blocks with `name`/`version`), which is why `scripts/lockfile_diff.py` parses both with the same pattern.
 - **Changelog sources**: PyPI project page links to the repo/changelog; `pip index versions <pkg>` for version list; check `CHANGES.rst`/`CHANGELOG.md`/`HISTORY.md` naming conventions vary by project.
 - **Install scripts**: legacy `setup.py`-based sdists can run arbitrary code at build time; wheels (`.whl`) are prebuilt and safer. `pip download --no-deps <pkg>==<version>` then inspect if suspicious.
 - **Semver quirks**: Python packaging does not enforce semver — many projects bump major versions for any reason or none. Never infer risk from the version number alone; the changelog is the source of truth.
@@ -44,6 +45,12 @@ Read the section(s) relevant to what `scripts/detect_ecosystem.py` reports. Thes
 
 - **Manifests**: `Gemfile` (direct deps + ranges), `Gemfile.lock` (resolved tree).
 - **Changelog sources**: RubyGems project page links to repo; check `CHANGELOG.md`; `gem info <name> --remote` for metadata.
+
+## NuGet (.NET)
+
+- **Manifests**: `*.csproj`/`*.fsproj` (PackageReference entries, direct deps + version ranges), `packages.config` (older-style, per-project). There's no single universal lockfile — `packages.lock.json` exists but is opt-in per project (`<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>`), similar to the Maven/Gradle caveat above; transitive resolution can shift silently between builds when it's not enabled.
+- **Changelog sources**: NuGet.org project page links to the repo; most packages keep a `CHANGELOG.md` or GitHub Releases page.
+- **Semver quirks**: .NET packaging generally follows semver, but watch for target-framework floor bumps (`net6.0` → `net8.0`) in release notes — a common silent breaking change for consumers on an older runtime.
 
 ## General cross-ecosystem tip
 
