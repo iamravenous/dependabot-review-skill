@@ -41,7 +41,7 @@ If the repo isn't available at all (no `gh`, no local checkout, no connected fol
 Before classifying risk or recommending any action, confirm the PR is actually in a state where your analysis will still be true by the time someone acts on it:
 
 - **Staleness**: check the PR's age, `mergeable_state` (`gh pr view <n> --json mergeable,mergeStateStatus,updatedAt`), and whether it's behind the base branch. If behind, check `.github/dependabot.yml` for `rebase-strategy` (`auto` vs `disabled`) to know whether Dependabot will self-heal or a human needs to comment `@dependabot rebase`/`recreate` or click "Update branch" before merge is even possible.
-- **Prior art**: search closed/merged PRs for the same package (`gh pr list --state closed --search "<package>"`) and pull the repo's Dependabot alert history for it (`gh api repos/{owner}/{repo}/dependabot/alerts`, filter by package). A prior PR may have already shipped the fix, partially or fully — don't recommend "ask Dependabot to recreate" without checking this first.
+- **Prior art**: search closed/merged PRs for the same package (`gh pr list --state closed --search "<package>"`) and pull the repo's Dependabot alert history for it (`gh api repos/{owner}/{repo}/dependabot/alerts`, filter by package). A prior PR may have already shipped the fix, partially or fully — don't recommend "ask Dependabot to recreate" without checking this first. If the alerts API call itself fails (403, or a message about missing scope/Dependabot not enabled), that's not the same thing as "queried it and found nothing" — say so explicitly in the report as a stated limitation rather than silently treating a failed query the same as a clean result.
 - **Diff currency**: confirm the lines/section the diff touches still exist at current main HEAD. Manifest structure can move (e.g. `package.json` workspace config relocated to `pnpm-workspace.yaml`) without GitHub marking the PR stale. If the structure has moved, say so explicitly rather than evaluating a diff against a section that no longer exists.
 - **If CI is red**: identify which step failed — install/dependency-resolution vs. actual build/test. A stale branch with a frozen lockfile commonly fails at the "install dependencies" step for reasons unrelated to the bump being reviewed. Cross-reference sibling PRs touching the same workflow/lockfile files to tell "stale-branch artifact" from "real regression caused by this bump" — don't count a red install step as evidence against the dependency itself.
 
@@ -49,7 +49,19 @@ Before classifying risk or recommending any action, confirm the PR is actually i
 
 For each package/version pair from step 1, determine:
 
-- **Is this security-motivated?** Don't rely on Dependabot's own framing (label, branch name, or a GHSA/CVE mention in the PR body) — query directly: check the Dependabot alerts / GitHub Security Advisories API for the package name (`gh api repos/{owner}/{repo}/dependabot/alerts` filtered by package, or search the GitHub Advisory Database / OSV.dev for the package) regardless of whether the PR text mentions security at all. A real security-relevant update can carry zero security framing in its PR body. If an advisory exists, look it up to learn the actual vulnerability class, whether it requires attacker-controlled input your code path actually passes through, and its severity — "there's a CVE" is not the same risk as "there's a CVE in a code path we execute on untrusted input."
+- **Is this security-motivated?** Don't rely on Dependabot's own framing (label, branch name, or a GHSA/CVE mention in the PR body) — query directly: check the Dependabot alerts / GitHub Security Advisories API for the package name regardless of whether the PR text mentions security at all. A real security-relevant update can carry zero security framing in its PR body. For example:
+
+  ```bash
+  gh api repos/<owner>/<repo>/dependabot/alerts \
+    --jq '.[] | select(.state=="open") | {
+      number: .number,
+      package: .security_vulnerability.package.name,
+      severity: .security_advisory.severity,
+      patched_version: .security_vulnerability.first_patched_version.identifier
+    }'
+  ```
+
+  (or search the GitHub Advisory Database / OSV.dev for the package directly). If multiple open alerts exist for the same package, the target safe version is the highest `patched_version` across all of them, not just the one matching the PR's own bump. If an advisory exists, look it up to learn the actual vulnerability class, whether it requires attacker-controlled input your code path actually passes through, and its severity — "there's a CVE" is not the same risk as "there's a CVE in a code path we execute on untrusted input."
 - **Semver jump size**: patch / minor / major (per the ecosystem's own convention — note that pre-1.0 packages and some ecosystems don't follow semver strictly, so check the changelog rather than trusting the number blindly).
 - **Blast radius**: is this a direct or transitive dependency? Runtime or dev/build/test-only? A quick `grep`/import search (step 5 does this properly, but a fast pass here tells you whether this is a 30-second review or not).
 
@@ -121,6 +133,8 @@ cd -
 git worktree remove ../pr-<n>-check
 ```
 
+If something fails here, check whether the failure is actually about the dependency bump before reporting it as one. A fresh worktree has no ambient secrets, API keys, or database access — a failure that traces back to a missing credential or an external service being unreachable is an environment limitation of the isolated worktree, not a regression caused by the update, and shouldn't be reported as a risk finding.
+
 ### 6. Write the verdict
 
 The report is a deliverable, not a transcript of your work. Write it the way a senior engineer would write a PR review comment: state findings and conclusions directly, in the substance of what changed and what it means for this codebase. Do not narrate your own method — no "reading the changelog instead of trusting the diff", no "I searched for X", no meta-commentary about the process, the skill, or its steps. The reasoning happened during steps 1-5; the report only states what came out of it.
@@ -155,6 +169,6 @@ When reviewing several PRs/packages at once, lead with a one-line summary table 
 
 ## Notes on scope
 
-- This skill assesses risk and impact; it does not itself merge PRs, edit lockfiles, or approve/request changes on GitHub unless the user explicitly asks you to take that action (e.g. "leave this as a PR comment", "approve it", "request changes") — in that case use `gh pr review`/`gh pr comment`.
+- This skill assesses risk and impact; it does not itself merge PRs, edit lockfiles, or approve/request changes on GitHub unless the user explicitly asks you to take that action (e.g. "leave this as a PR comment", "approve it", "request changes") — in that case use `gh pr review`/`gh pr comment`. When doing so, if you cite a Dependabot alert number, use the full alert URL (`https://github.com/<owner>/<repo>/security/dependabot/<N>`), never a bare `#N` — GitHub will auto-link a bare `#N` as a PR/issue reference instead, which is a different, wrong link.
 - If the user has many open dependency PRs and wants triage rather than deep review of each, still run step 1-2 on all of them, but only take steps 3-5 to full depth on anything above Low tier — say explicitly which ones you fast-passed and why.
 - Ecosystem-specific notes (where to find changelogs, how lockfiles are structured, semver quirks) live in `references/ecosystem-notes.md` — read the relevant section when step 1 identifies the ecosystem(s) involved.
